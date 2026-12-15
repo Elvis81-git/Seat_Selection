@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>年底聚餐選位</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 12px;
+    font-family: "Microsoft JhengHei", "微軟正黑體", "PingFang TC", "Noto Sans TC", sans-serif;
+    background: #f5f7fa; color: #222;
+    letter-spacing: 0.02em;
+  }
+  h1 { text-align: center; font-size: 1.5rem; margin: 8px 0 4px; }
+  .subtitle { text-align: center; color: #666; font-size: 0.9rem; margin-bottom: 10px; }
+  .banner {
+    background: #fff3f3; border: 1px solid #f0b4b4; color: #c0392b;
+    border-radius: 10px; padding: 8px 12px; text-align: center;
+    font-weight: bold; margin: 0 auto 12px; max-width: 720px;
+  }
+  .legend { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; font-size: 0.85rem; margin-bottom: 12px; color: #444; }
+  .legend span::before { content: ""; display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 5px; vertical-align: -2px; border: 1px solid #bbb; }
+  .legend .l-free::before { background: #fff; }
+  .legend .l-taken::before { background: #bdbdbd; }
+  .legend .l-mine::before { background: #ffd54f; }
+  #status { text-align: center; min-height: 1.4em; font-weight: bold; margin-bottom: 10px; }
+  #status.ok { color: #1e8449; }
+  #status.err { color: #c0392b; }
+
+  .floor {
+    max-width: 860px; margin: 0 auto;
+    display: grid;
+    grid-template-columns: 1fr 1.6fr 0.55fr;
+    gap: 14px;
+    align-items: start;
+  }
+  .col { display: flex; flex-direction: column; gap: 14px; }
+  .row-tables { display: flex; gap: 10px; }
+  .row-tables .table { flex: 1; }
+
+  .buffet {
+    position: relative; padding: 26px 10px 14px 34px; min-height: 92px;
+    font-size: 1.35rem; font-weight: bold;
+  }
+  .buffet::before {
+    content: ""; position: absolute; left: 0; top: 0; width: 22px; height: 100%;
+    background: #7cb342; border-radius: 6px;
+  }
+  .buffet::after {
+    content: ""; position: absolute; left: 22px; top: 0; width: 62%; height: 22px;
+    background: #7cb342; border-radius: 6px;
+  }
+
+  .table {
+    background: linear-gradient(#bcd3ee, #9dbfe4);
+    border-radius: 10px; padding: 10px 8px;
+  }
+  .table .tlabel { text-align: center; color: #c0392b; font-weight: bold; font-size: 0.85rem; margin-bottom: 6px; }
+  .seats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .seats.single { grid-template-columns: 1fr; }
+
+  .seat {
+    background: #fff; border: 2px solid #f0b429; border-radius: 50%;
+    aspect-ratio: 1.25; min-height: 52px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 1.05rem; font-weight: bold; cursor: pointer; padding: 2px;
+    user-select: none; text-align: center; line-height: 1.15;
+  }
+  .seat .sname { font-size: 0.72rem; font-weight: normal; color: #333; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .seat:active { transform: scale(0.96); }
+  .seat.taken { background: #bdbdbd; border-color: #8d8d8d; color: #333; cursor: not-allowed; }
+  .seat.locked { background: #a8a8a8; border-color: #7d7d7d; color: #222; cursor: not-allowed; }
+  .seat.mine { background: #ffd54f; border-color: #e67e22; cursor: default; }
+
+  .side-labels { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
+  .counter {
+    background: #4472c4; color: #fff; border-radius: 10px;
+    writing-mode: vertical-rl; text-align: center; letter-spacing: 0.6em;
+    padding: 22px 8px; font-size: 1.15rem; font-weight: bold; align-self: flex-end;
+  }
+  .kiosk {
+    background: #ed7d31; color: #fff; border-radius: 10px;
+    writing-mode: vertical-rl; text-align: center; letter-spacing: 0.4em;
+    padding: 18px 8px; font-size: 1.05rem; font-weight: bold; align-self: flex-end;
+  }
+  .door {
+    border: 2px solid #345; border-radius: 10px; background: #fff;
+    text-align: center; color: #c0392b; font-weight: bold; font-size: 1.2rem;
+    padding: 14px 6px;
+  }
+  .spacer { flex: 1; }
+
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.45);
+    display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+  }
+  .modal-bg.show { display: flex; }
+  .modal { background: #fff; border-radius: 14px; padding: 22px; width: 100%; max-width: 360px; }
+  .modal h2 { margin: 0 0 14px; font-size: 1.2rem; text-align: center; }
+  .modal input {
+    width: 100%; font-size: 1.15rem; padding: 12px; border: 2px solid #ccc;
+    border-radius: 10px; font-family: inherit; text-align: center;
+  }
+  .modal input:focus { border-color: #4472c4; outline: none; }
+  .modal .btns { display: flex; gap: 10px; margin-top: 16px; }
+  .modal button {
+    flex: 1; font-size: 1.05rem; padding: 13px; border-radius: 10px; border: none;
+    font-family: inherit; font-weight: bold; cursor: pointer;
+  }
+  .btn-confirm { background: #1e8449; color: #fff; }
+  .btn-confirm:disabled { background: #9e9e9e; }
+  .btn-cancel { background: #e0e0e0; color: #333; }
+  .modal .hint { text-align: center; color: #888; font-size: 0.8rem; margin-top: 10px; }
+
+  @media (max-width: 640px) {
+    body { padding: 8px; }
+    .floor { grid-template-columns: 0.95fr 1.5fr 0.42fr; gap: 8px; }
+    .seat { min-height: 46px; font-size: 0.95rem; }
+    .seat .sname { font-size: 0.65rem; }
+    .buffet { font-size: 1.05rem; padding: 24px 4px 10px 28px; min-height: 74px; }
+    .counter, .kiosk { font-size: 0.95rem; padding: 16px 5px; }
+  }
+</style>
+</head>
+<body>
+<h1 id="title"></h1>
+<div class="subtitle">點一個空位，輸入姓名即可選位（先搶先贏）</div>
+<div class="banner">第 7、8、9 桌勿填（灰色位置已被選走／不開放）</div>
+<div class="legend">
+  <span class="l-free">可選</span>
+  <span class="l-taken">已被選走</span>
+  <span class="l-mine">我的位置</span>
+</div>
+<div id="status"></div>
+
+<div class="floor">
+  <div class="col" id="col-left">
+    <div class="buffet">自助區</div>
+  </div>
+  <div class="col" id="col-mid"></div>
+  <div class="col side-labels">
+    <div class="spacer"></div>
+    <div class="counter">櫃台</div>
+    <div class="kiosk">點餐機</div>
+  </div>
+</div>
+
+<div class="modal-bg" id="modalBg">
+  <div class="modal">
+    <h2 id="modalTitle">選位</h2>
+    <input id="nameInput" type="text" placeholder="請輸入姓名" maxlength="20" autocomplete="off">
+    <div class="btns">
+      <button class="btn-cancel" id="btnCancel">取消</button>
+      <button class="btn-confirm" id="btnConfirm">確認選位</button>
+    </div>
+    <div class="hint">選定後不能自行更改，如需換位請找老師</div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ===== 設定 ===== */
+const PAGE_TITLE = "年底聚餐選位";
+// TODO: 把 Apps Script 部署後的網頁應用程式網址填在這裡（留空 = 離線示範模式，資料只存在這台裝置）
+const GAS_URL = "";
+const REFRESH_MS = 5000;
+
+/* ===== 座位配置（照餐廳座位圖） ===== */
+// 每桌 seats 依畫面順序：左上、右上、左中、右中、左下、右下
+const LEFT_TABLES = [
+  { label: "", seats: [39, 41, 40, 42, 37, 38] },
+  { label: "", seats: [33, 35, 34, 36, 31, 32] },
+  { label: "", seats: [27, 29, 28, 30, 25, 26] },
+  { label: "", seats: [21, 23, 22, 24, 19, 20] }
+];
+const MID_UPPER = [
+  { label: "第12桌", seats: [15, 17, 16, 18] },
+  { label: "第11桌", seats: [11, 13, 12, 14] },
+  { label: "第10桌", seats: [9, 10], single: true }
+];
+const MID_LOWER_LOCKED = [
+  { label: "第8桌（勿填）", seats: [1, 3, 2, 4], locked: true },
+  { label: "第9桌（勿填）", seats: [5, 7, 6, 8], locked: true }
+];
+const BOTTOM_LOCKED = { label: "第7桌（勿填）", seats: [null, null, null, null], locked: true };
+
+document.getElementById("title").textContent = PAGE_TITLE;
+document.title = PAGE_TITLE;
+
+const seatEls = {};   // seatNo -> element
+let taken = {};       // seatNo -> name
+let mySeat = null;
+let pendingSeat = null;
+let submitting = false;
+
+try {
+  const saved = JSON.parse(localStorage.getItem("mySeat") || "null");
+  if (saved && saved.seat) mySeat = saved;
+} catch (e) { /* ignore */ }
+
+function makeTable(cfg) {
+  const t = document.createElement("div");
+  t.className = "table";
+  const lab = document.createElement("div");
+  lab.className = "tlabel";
+  lab.textContent = cfg.label;
+  t.appendChild(lab);
+  const grid = document.createElement("div");
+  grid.className = "seats" + (cfg.single ? " single" : "");
+  cfg.seats.forEach(function (no) {
+    const s = document.createElement("div");
+    s.className = "seat" + (cfg.locked ? " locked" : "");
+    if (no === null) {
+      s.innerHTML = "<span>&nbsp;</span>";
+    } else {
+      s.innerHTML = "<span>" + no + "</span>";
+      if (!cfg.locked) {
+        seatEls[no] = s;
+        s.addEventListener("click", function () { onSeatClick(no); });
+      }
+    }
+    grid.appendChild(s);
+  });
+  t.appendChild(grid);
+  return t;
+}
+
+const colLeft = document.getElementById("col-left");
+LEFT_TABLES.forEach(function (cfg) { colLeft.appendChild(makeTable(cfg)); });
+
+const colMid = document.getElementById("col-mid");
+const rowUpper = document.createElement("div");
+rowUpper.className = "row-tables";
+MID_UPPER.forEach(function (cfg) { rowUpper.appendChild(makeTable(cfg)); });
+colMid.appendChild(rowUpper);
+
+const rowLower = document.createElement("div");
+rowLower.className = "row-tables";
+MID_LOWER_LOCKED.forEach(function (cfg) { rowLower.appendChild(makeTable(cfg)); });
+colMid.appendChild(rowLower);
+
+const rowBottom = document.createElement("div");
+rowBottom.className = "row-tables";
+rowBottom.appendChild(makeTable(BOTTOM_LOCKED));
+const door = document.createElement("div");
+door.className = "door";
+door.style.flex = "1.4";
+door.style.alignSelf = "flex-end";
+door.textContent = "門";
+rowBottom.appendChild(door);
+colMid.appendChild(rowBottom);
+
+function setStatus(msg, kind) {
+  const el = document.getElementById("status");
+  el.textContent = msg || "";
+  el.className = kind || "";
+}
+
+function render() {
+  Object.keys(seatEls).forEach(function (no) {
+    const el = seatEls[no];
+    const name = taken[no];
+    const isMine = mySeat && String(mySeat.seat) === String(no);
+    el.classList.toggle("taken", !!name && !isMine);
+    el.classList.toggle("mine", !!isMine);
+    el.innerHTML = "<span>" + no + "</span>" +
+      (name ? '<span class="sname"></span>' : "");
+    if (name) el.querySelector(".sname").textContent = name;
+  });
+  if (mySeat) {
+    setStatus("你已選編號 " + mySeat.seat + "（" + mySeat.name + "）", "ok");
+  }
+}
+
+/* ===== 資料來源：GAS 或離線示範 ===== */
+const DEMO_KEY = "demoSeats";
+function demoLoad() {
+  try { return JSON.parse(localStorage.getItem(DEMO_KEY) || "{}"); }
+  catch (e) { return {}; }
+}
+function demoSave(obj) { localStorage.setItem(DEMO_KEY, JSON.stringify(obj)); }
+
+async function fetchSeats() {
+  if (!GAS_URL) { taken = demoLoad(); render(); return; }
+  try {
+    const res = await fetch(GAS_URL, { method: "GET" });
+    const data = await res.json();
+    if (data && data.ok && data.seats) { taken = data.seats; render(); }
+  } catch (e) { /* 網路暫時失敗，下次再試 */ }
+}
+
+async function submitSeat(seat, name) {
+  if (!GAS_URL) {
+    // 離線示範：模擬後端規則
+    const seats = demoLoad();
+    if (seats[seat]) return { ok: false, error: "taken" };
+    for (const k in seats) {
+      if (seats[k] === name) return { ok: false, error: "duplicate", seat: Number(k) };
+    }
+    seats[seat] = name;
+    demoSave(seats);
+    return { ok: true };
+  }
+  // text/plain 避免 CORS preflight，Apps Script 端自行 parse JSON
+  const res = await fetch(GAS_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ seat: seat, name: name })
+  });
+  return res.json();
+}
+
+/* ===== 互動 ===== */
+const modalBg = document.getElementById("modalBg");
+const nameInput = document.getElementById("nameInput");
+const btnConfirm = document.getElementById("btnConfirm");
+
+function onSeatClick(no) {
+  if (taken[no]) return;
+  if (mySeat) {
+    setStatus("你已經選了編號 " + mySeat.seat + "，如需換位請找老師", "err");
+    return;
+  }
+  pendingSeat = no;
+  document.getElementById("modalTitle").textContent = "選擇編號 " + no;
+  nameInput.value = "";
+  modalBg.classList.add("show");
+  setTimeout(function () { nameInput.focus(); }, 50);
+}
+
+function closeModal() {
+  modalBg.classList.remove("show");
+  pendingSeat = null;
+}
+
+document.getElementById("btnCancel").addEventListener("click", closeModal);
+modalBg.addEventListener("click", function (e) { if (e.target === modalBg) closeModal(); });
+nameInput.addEventListener("keydown", function (e) { if (e.key === "Enter") btnConfirm.click(); });
+
+btnConfirm.addEventListener("click", async function () {
+  if (submitting || pendingSeat === null) return;
+  const name = nameInput.value.trim();
+  if (!name) { nameInput.focus(); return; }
+  const seat = pendingSeat;
+  submitting = true;
+  btnConfirm.disabled = true;
+  btnConfirm.textContent = "送出中…";
+  try {
+    const result = await submitSeat(seat, name);
+    if (result && result.ok) {
+      mySeat = { seat: seat, name: name };
+      localStorage.setItem("mySeat", JSON.stringify(mySeat));
+      taken[seat] = name;
+      closeModal();
+      render();
+      setStatus("編號" + seat + " " + name + " 選位成功", "ok");
+    } else if (result && result.error === "taken") {
+      closeModal();
+      setStatus("這個位置剛被選走了，請選別的", "err");
+    } else if (result && result.error === "duplicate") {
+      mySeat = { seat: result.seat, name: name };
+      localStorage.setItem("mySeat", JSON.stringify(mySeat));
+      closeModal();
+      setStatus("你已經選了編號" + result.seat, "err");
+    } else {
+      setStatus("送出失敗，請再試一次", "err");
+    }
+  } catch (e) {
+    setStatus("網路連線失敗，請再試一次", "err");
+  } finally {
+    submitting = false;
+    btnConfirm.disabled = false;
+    btnConfirm.textContent = "確認選位";
+    fetchSeats();
+  }
+});
+
+fetchSeats();
+setInterval(fetchSeats, REFRESH_MS);
+</script>
+</body>
+</html>
