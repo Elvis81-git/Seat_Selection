@@ -303,6 +303,8 @@ function render() {
   });
   if (mySeat) {
     setStatus("你已選編號 " + mySeat.seat + "（" + mySeat.name + "）", "ok");
+  } else if (seatReleasedNotice) {
+    setStatus("你的座位已被釋放，可以重新選擇", "ok");
   }
 }
 
@@ -313,6 +315,19 @@ function demoLoad() {
   catch (e) { return {}; }
 }
 function demoSave(obj) { localStorage.setItem(DEMO_KEY, JSON.stringify(obj)); }
+
+// 老師在試算表刪掉某列（換位/釋放）後，該學生手機的裝置記錄要自動失效，
+// 否則他會被「已選編號 X」擋住、無法重新選位。每次成功抓到最新狀態時核對：
+// 記錄中的座位若已不在名單上、或姓名對不上，就清掉裝置記錄。
+let seatReleasedNotice = false;
+function reconcileMySeat() {
+  if (!mySeat) return;
+  if (taken[mySeat.seat] !== mySeat.name) {
+    mySeat = null;
+    try { localStorage.removeItem("mySeat"); } catch (e) { /* ignore */ }
+    seatReleasedNotice = true;
+  }
+}
 
 function markUpdated() {
   const d = new Date();
@@ -333,7 +348,7 @@ async function fetchSeats(manual) {
   if (manual || !firstLoaded) { btn.disabled = true; btn.textContent = "更新中…"; }
   try {
     if (!GAS_URL) {
-      taken = demoLoad(); render(); markUpdated();
+      taken = demoLoad(); reconcileMySeat(); render(); markUpdated();
       firstLoaded = true;
       return true;
     }
@@ -345,7 +360,7 @@ async function fetchSeats(manual) {
     });
     const data = await res.json();
     if (data && data.ok && data.seats) {
-      taken = data.seats; render(); markUpdated();
+      taken = data.seats; reconcileMySeat(); render(); markUpdated();
       firstLoaded = true;
       return true;
     }
@@ -365,7 +380,7 @@ async function initialLoad() {
   if (!mySeat) setStatus("座位載入中…", "");
   for (let attempt = 0; attempt < 3; attempt++) {
     if (await fetchSeats()) {
-      if (!mySeat) setStatus("", "");
+      if (!mySeat && !seatReleasedNotice) setStatus("", "");
       return;
     }
     if (attempt < 2) await new Promise(function (r) { setTimeout(r, 800 * (attempt + 1)); });
