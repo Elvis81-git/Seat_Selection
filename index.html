@@ -28,16 +28,30 @@
   #status.ok { color: #1e8449; }
   #status.err { color: #c0392b; }
 
-  .floor {
-    max-width: 860px; margin: 0 auto;
-    display: grid;
-    grid-template-columns: 1fr 1.6fr 0.55fr;
-    gap: 14px;
-    align-items: start;
+  .refresh-bar {
+    display: flex; gap: 10px; align-items: center; justify-content: center;
+    margin-bottom: 12px; font-size: 0.85rem; color: #666;
   }
-  .col { display: flex; flex-direction: column; gap: 14px; }
-  .row-tables { display: flex; gap: 10px; }
+  #btnRefresh {
+    font-family: inherit; font-size: 0.95rem; font-weight: bold;
+    padding: 8px 22px; border-radius: 999px; border: 2px solid #4472c4;
+    background: #fff; color: #4472c4; cursor: pointer;
+  }
+  #btnRefresh:disabled { opacity: 0.55; cursor: wait; }
+  .floor-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .floor {
+    max-width: 860px; min-width: 560px; margin: 0 auto;
+    display: grid;
+    grid-template-columns: 175px 1fr 48px;
+    grid-template-rows: auto auto auto auto auto;
+    column-gap: 14px; row-gap: 16px;
+    align-items: stretch;
+  }
+  .cell { min-width: 0; }
+  .cell-mid { align-self: end; }
+  .row-tables { display: flex; gap: 10px; align-items: stretch; }
   .row-tables .table { flex: 1; }
+  .side-labels { grid-row: 4 / 6; grid-column: 3; display: flex; flex-direction: column; gap: 12px; justify-content: flex-end; align-items: stretch; }
 
   .buffet {
     position: relative; padding: 26px 10px 14px 34px; min-height: 92px;
@@ -73,7 +87,6 @@
   .seat.locked { background: #a8a8a8; border-color: #7d7d7d; color: #222; cursor: not-allowed; }
   .seat.mine { background: #ffd54f; border-color: #e67e22; cursor: default; }
 
-  .side-labels { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
   .counter {
     background: #4472c4; color: #fff; border-radius: 10px;
     writing-mode: vertical-rl; text-align: center; letter-spacing: 0.6em;
@@ -115,7 +128,7 @@
 
   @media (max-width: 640px) {
     body { padding: 8px; }
-    .floor { grid-template-columns: 0.95fr 1.5fr 0.42fr; gap: 8px; }
+    .floor { grid-template-columns: 160px 1fr 44px; column-gap: 8px; row-gap: 12px; }
     .seat { min-height: 46px; font-size: 0.95rem; }
     .seat .sname { font-size: 0.65rem; }
     .buffet { font-size: 1.05rem; padding: 24px 4px 10px 28px; min-height: 74px; }
@@ -133,17 +146,36 @@
   <span class="l-mine">我的位置</span>
 </div>
 <div id="status"></div>
+<div class="refresh-bar">
+  <button id="btnRefresh" type="button">更新</button>
+  <span id="lastUpdated">最後更新 --:--:--</span>
+</div>
 
+<div class="floor-wrap">
 <div class="floor">
-  <div class="col" id="col-left">
-    <div class="buffet">自助區</div>
-  </div>
-  <div class="col" id="col-mid"></div>
-  <div class="col side-labels">
-    <div class="spacer"></div>
+  <!-- Row A -->
+  <div class="cell"><div class="buffet">自助區</div></div>
+  <div class="cell"></div>
+  <div class="cell"></div>
+  <!-- Row B -->
+  <div class="cell" id="cell-b-left"></div>
+  <div class="cell"></div>
+  <div class="cell"></div>
+  <!-- Row C -->
+  <div class="cell" id="cell-c-left"></div>
+  <div class="cell cell-mid" id="cell-c-mid"></div>
+  <div class="cell"></div>
+  <!-- Row D -->
+  <div class="cell" id="cell-d-left"></div>
+  <div class="cell cell-mid" id="cell-d-mid"></div>
+  <!-- Row E -->
+  <div class="cell" id="cell-e-left"></div>
+  <div class="cell cell-mid" id="cell-e-mid"></div>
+  <div class="side-labels">
     <div class="counter">櫃台</div>
     <div class="kiosk">點餐機</div>
   </div>
+</div>
 </div>
 
 <div class="modal-bg" id="modalBg">
@@ -226,19 +258,20 @@ function makeTable(cfg) {
   return t;
 }
 
-const colLeft = document.getElementById("col-left");
-LEFT_TABLES.forEach(function (cfg) { colLeft.appendChild(makeTable(cfg)); });
+const leftCells = ["cell-b-left", "cell-c-left", "cell-d-left", "cell-e-left"];
+LEFT_TABLES.forEach(function (cfg, i) {
+  document.getElementById(leftCells[i]).appendChild(makeTable(cfg));
+});
 
-const colMid = document.getElementById("col-mid");
 const rowUpper = document.createElement("div");
 rowUpper.className = "row-tables";
 MID_UPPER.forEach(function (cfg) { rowUpper.appendChild(makeTable(cfg)); });
-colMid.appendChild(rowUpper);
+document.getElementById("cell-c-mid").appendChild(rowUpper);
 
 const rowLower = document.createElement("div");
 rowLower.className = "row-tables";
 MID_LOWER_LOCKED.forEach(function (cfg) { rowLower.appendChild(makeTable(cfg)); });
-colMid.appendChild(rowLower);
+document.getElementById("cell-d-mid").appendChild(rowLower);
 
 const rowBottom = document.createElement("div");
 rowBottom.className = "row-tables";
@@ -249,7 +282,7 @@ door.style.flex = "1.4";
 door.style.alignSelf = "flex-end";
 door.textContent = "門";
 rowBottom.appendChild(door);
-colMid.appendChild(rowBottom);
+document.getElementById("cell-e-mid").appendChild(rowBottom);
 
 function setStatus(msg, kind) {
   const el = document.getElementById("status");
@@ -281,14 +314,28 @@ function demoLoad() {
 }
 function demoSave(obj) { localStorage.setItem(DEMO_KEY, JSON.stringify(obj)); }
 
-async function fetchSeats() {
-  if (!GAS_URL) { taken = demoLoad(); render(); return; }
+function markUpdated() {
+  const d = new Date();
+  const pad = function (n) { return String(n).padStart(2, "0"); };
+  document.getElementById("lastUpdated").textContent =
+    "最後更新 " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+}
+
+async function fetchSeats(manual) {
+  const btn = document.getElementById("btnRefresh");
+  if (manual) { btn.disabled = true; btn.textContent = "更新中…"; }
   try {
+    if (!GAS_URL) { taken = demoLoad(); render(); markUpdated(); return; }
     const res = await fetch(GAS_URL, { method: "GET" });
     const data = await res.json();
-    if (data && data.ok && data.seats) { taken = data.seats; render(); }
+    if (data && data.ok && data.seats) { taken = data.seats; render(); markUpdated(); }
   } catch (e) { /* 網路暫時失敗，下次再試 */ }
+  finally {
+    if (manual) { btn.disabled = false; btn.textContent = "更新"; }
+  }
 }
+
+document.getElementById("btnRefresh").addEventListener("click", function () { fetchSeats(true); });
 
 async function submitSeat(seat, name) {
   if (!GAS_URL) {
