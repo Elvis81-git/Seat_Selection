@@ -321,21 +321,62 @@ function markUpdated() {
     "最後更新 " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
 }
 
+let firstLoaded = false;
+let fetching = false;
+let lastFetchAt = 0;
+
 async function fetchSeats(manual) {
+  if (fetching) return firstLoaded;
+  fetching = true;
+  lastFetchAt = Date.now();
   const btn = document.getElementById("btnRefresh");
-  if (manual) { btn.disabled = true; btn.textContent = "更新中…"; }
+  if (manual || !firstLoaded) { btn.disabled = true; btn.textContent = "更新中…"; }
   try {
-    if (!GAS_URL) { taken = demoLoad(); render(); markUpdated(); return; }
-    const res = await fetch(GAS_URL, { method: "GET" });
+    if (!GAS_URL) {
+      taken = demoLoad(); render(); markUpdated();
+      firstLoaded = true;
+      return true;
+    }
+    // 加時間戳避免瀏覽器/CDN 快取到舊的座位狀態
+    const sep = GAS_URL.indexOf("?") === -1 ? "?" : "&";
+    const res = await fetch(GAS_URL + sep + "t=" + Date.now(), {
+      method: "GET",
+      cache: "no-store"
+    });
     const data = await res.json();
-    if (data && data.ok && data.seats) { taken = data.seats; render(); markUpdated(); }
-  } catch (e) { /* 網路暫時失敗，下次再試 */ }
-  finally {
-    if (manual) { btn.disabled = false; btn.textContent = "更新"; }
+    if (data && data.ok && data.seats) {
+      taken = data.seats; render(); markUpdated();
+      firstLoaded = true;
+      return true;
+    }
+    return false;
+  } catch (e) {
+    return false; /* 網路暫時失敗，由呼叫端決定是否重試 */
+  } finally {
+    fetching = false;
+    btn.disabled = false; btn.textContent = "更新";
   }
 }
 
-document.getElementById("btnRefresh").addEventListener("click", function () { fetchSeats(true); });
+// 首次載入：顯示載入中，失敗自動重試最多 3 次
+async function initialLoad() {
+  if (firstLoaded) { fetchSeats(); return; }
+  document.getElementById("lastUpdated").textContent = "座位載入中…";
+  if (!mySeat) setStatus("座位載入中…", "");
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (await fetchSeats()) {
+      if (!mySeat) setStatus("", "");
+      return;
+    }
+    if (attempt < 2) await new Promise(function (r) { setTimeout(r, 800 * (attempt + 1)); });
+  }
+  document.getElementById("lastUpdated").textContent = "載入失敗，請按更新";
+  setStatus("座位載入失敗，請按「更新」再試一次", "err");
+}
+
+document.getElementById("btnRefresh").addEventListener("click", function () {
+  if (firstLoaded) fetchSeats(true); else initialLoad();
+});
 
 async function submitSeat(seat, name) {
   if (!GAS_URL) {
@@ -423,7 +464,20 @@ btnConfirm.addEventListener("click", async function () {
   }
 });
 
-fetchSeats();
+// 進站 / F5 刷新就自動載入，不必手動按更新
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initialLoad);
+} else {
+  initialLoad();
+}
+// 從瀏覽器快取（bfcache）返回時也要重新抓最新狀態
+window.addEventListener("pageshow", function (e) {
+  if (e.persisted || Date.now() - lastFetchAt > 1000) initialLoad();
+});
+// 切回這個分頁時立即同步
+document.addEventListener("visibilitychange", function () {
+  if (document.visibilityState === "visible") initialLoad();
+});
 setInterval(fetchSeats, REFRESH_MS);
 </script>
 </body>
